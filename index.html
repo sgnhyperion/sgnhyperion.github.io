@@ -601,7 +601,7 @@
     ord.sort((a, b) => edgeOf[b] - edgeOf[a]);
     // Contours alone draw an outline; contours plus a spread of interior points
     // draw a web that still has her shape in it.
-    const nEdge = Math.min(N, 640), nFill = Math.min(Math.max(0, N - nEdge), 560);
+    const nEdge = Math.min(N, 420), nFill = Math.min(Math.max(0, N - nEdge), 300);
     const picks = ord.slice(0, nEdge);
     const st2 = Math.max(1, Math.floor((N - nEdge) / Math.max(1, nFill)));
     for (let k = nEdge; k < N && picks.length < nEdge + nFill; k += st2) picks.push(ord[k]);
@@ -1364,7 +1364,7 @@
     pctx.fillRect(0, 0, W, H);
     pctx.globalCompositeOperation = "lighter";
 
-    const step = S.quality * (S.mode === "constellation" ? 4 : 1);
+    const step = S.quality;        // never thin her; the web goes ON TOP of her
     for (let k = 0; k < NB; k++) {
       pctx.fillStyle = bCol[k];
       const s = bSize[k], h = s * 0.5;
@@ -1559,8 +1559,12 @@
       a.push(pick.length);
       pick.push(x, y);
     }
-    const near = [], mid = [];
+    // Three colour groups so the web is iridescent rather than monochrome,
+    // split by position and drifting with time.
+    const nearG = [[], [], []], midG = [[], [], []];
+    const deg = new Int32Array(pick.length >> 1);
     const NBRS = [[1, 0], [-1, 1], [0, 1], [1, 1], [0, 0]];
+    const tnow = S.t;
     let segs = 0;
     cells.forEach((list, key) => {
       const cxk = key % gwc, cyk = (key / gwc) | 0;
@@ -1574,12 +1578,16 @@
             const b = o[bi], dx = pick[b] - ax, dy = pick[b + 1] - ay;
             const d2 = dx * dx + dy * dy;
             if (d2 > R2) continue;
-            (d2 < R2 * 0.3 ? near : mid).push(ax, ay, pick[b], pick[b + 1]);
+            deg[a >> 1]++; deg[b >> 1]++;
+            let g = ((((ax + ay + pick[b] + pick[b + 1]) * 0.0018 + tnow * 0.004) | 0) % 3 + 3) % 3;
+            (d2 < R2 * 0.3 ? nearG : midG)[g].push(ax, ay, pick[b], pick[b + 1]);
             segs++;
           }
         }
       }
     });
+
+    const HUE = ["170,140,255", "120,215,255", "255,214,160"];   // violet, cyan, gold
     const stroke = (arr, col, lw) => {
       if (!arr.length) return;
       pctx.strokeStyle = col; pctx.lineWidth = lw;
@@ -1587,19 +1595,44 @@
       for (let i = 0; i < arr.length; i += 4) { pctx.moveTo(arr[i], arr[i + 1]); pctx.lineTo(arr[i + 2], arr[i + 3]); }
       pctx.stroke();
     };
-    stroke(mid,  "rgba(176,208,255,.30)", 0.7);
-    stroke(near, "rgba(232,243,255,.60)", 0.95);
-    // the junctions are stars, not dots — same sprite the sky uses
-    const tnow = S.t;
-    for (let i = 0, q = 0; i < pick.length; i += 2, q++) {
-      const tw = 0.5 + 0.5 * fsin(tnow * 0.035 + q * 1.71);
-      const sz = (6.5 + (q % 6) * 2.1) * (0.82 + 0.34 * tw);
-      pctx.globalAlpha = 0.45 + 0.55 * tw;
-      pctx.drawImage(starSpr[q % 3], pick[i] - sz / 2, pick[i + 1] - sz / 2, sz, sz);
+    for (let g = 0; g < 3; g++) {
+      stroke(midG[g],  "rgba(" + HUE[g] + ",.13)", 0.6);
+      stroke(nearG[g], "rgba(" + HUE[g] + ",.30)", 0.8);
+    }
+
+    // light travelling the short connections, like something being said along them
+    pctx.fillStyle = "rgba(255,255,255,.72)";
+    for (let g = 0; g < 3; g++) {
+      const arr = nearG[g];
+      for (let i = 0; i < arr.length; i += 12) {               // one segment in three
+        const u = ((tnow * 0.009 + i * 0.137) % 1);
+        const ex = arr[i] + (arr[i + 2] - arr[i]) * u;
+        const ey = arr[i + 1] + (arr[i + 3] - arr[i + 1]) * u;
+        const fade = Math.sin(u * 3.14159);                    // dim at both ends
+        if (fade < 0.15) continue;
+        pctx.globalAlpha = fade * 0.75;
+        pctx.fillRect(ex - 1, ey - 1, 2, 2);
+      }
     }
     pctx.globalAlpha = 1;
-    pctx.fillStyle = "rgba(255,254,250,.95)";
-    for (let i = 0; i < pick.length; i += 2) pctx.fillRect(pick[i] - 0.9, pick[i + 1] - 0.9, 1.8, 1.8);
+
+    // junctions: busier ones burn brighter, and a slow wave passes across them all
+    for (let i = 0, q = 0; i < pick.length; i += 2, q++) {
+      const x = pick[i], y = pick[i + 1];
+      const tw   = 0.5 + 0.5 * fsin(tnow * 0.035 + q * 1.71);
+      const wave = 0.68 + 0.32 * fsin((x + y) * 0.0045 - tnow * 0.016);
+      const hub  = 1 + Math.min(deg[q], 7) * 0.17;             // a hub is a bigger star
+      const sz = (3.4 + (q % 5) * 1.2) * hub * (0.85 + 0.3 * tw);
+      pctx.globalAlpha = (0.20 + 0.40 * tw) * wave;
+      pctx.drawImage(starSpr[q % 3], x - sz / 2, y - sz / 2, sz, sz);
+    }
+    pctx.globalAlpha = 1;
+    for (let i = 0, q = 0; i < pick.length; i += 2, q++) {
+      const wave = 0.68 + 0.32 * fsin((pick[i] + pick[i + 1]) * 0.0045 - tnow * 0.016);
+      const r = deg[q] > 3 ? 1.1 : 0.8;
+      pctx.fillStyle = "rgba(255,254,250," + (0.85 * wave).toFixed(3) + ")";
+      pctx.fillRect(pick[i] - r, pick[i + 1] - r, r * 2, r * 2);
+    }
   }
 
   function drawBloom() {
