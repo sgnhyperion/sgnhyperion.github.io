@@ -45,7 +45,7 @@
 
   .plate{position:fixed;left:0;right:0;bottom:52px;z-index:9;text-align:center;pointer-events:none;
          opacity:0;transform:translateY(16px);transition:opacity 2s ease,transform 2s ease}
-  body.live .plate{opacity:1;transform:none}
+  body.named .plate{opacity:1;transform:none}
   .name{
     font-size:clamp(24px,5.6vw,62px);font-weight:300;letter-spacing:.42em;
     display:inline-block;padding-left:.42em;
@@ -97,6 +97,15 @@
         color:rgba(180,192,240,.34);pointer-events:none;opacity:0;transition:opacity 1.6s ease .8s}
   body.live .hint{opacity:1}
   @media (max-width:760px){
+    /* ten pills will not fit a phone: one swipeable row instead of a wall */
+    .panel{left:0;right:0;bottom:30px;max-width:none;justify-content:flex-start;
+           flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+           padding:6px 12px;gap:6px;-webkit-overflow-scrolling:touch;
+           scrollbar-width:none;-ms-overflow-style:none}
+    .panel::-webkit-scrollbar{display:none}
+    .panel button{flex:0 0 auto;padding:9px 12px;font-size:10px;letter-spacing:.05em}
+    .panel .sep{flex:0 0 auto}
+    .hint{display:none}
     .hud.tl,.hud.tr{font-size:9px}
     .hud.tr .mini{display:none}
     .panel{left:10px;right:10px;max-width:none;justify-content:center;bottom:42px;gap:6px}
@@ -367,6 +376,7 @@
     if (i > 0 && !(pi && pi.complete && pi.naturalWidth)) return;
     cur = i;
     S.settle = 0.18;        // loosen the pull home so she drifts, then gathers
+    S.flash = Math.max(S.flash, 0.38);          // a breath of light on the change
     buildClean(); buildGraded(); computeBox(); seed(true);
   }
 
@@ -510,7 +520,7 @@
     vx = new Float32Array(N); vy = new Float32Array(N);
     hx = new Float32Array(N); hy = new Float32Array(N);
     const colR = new Float32Array(N), colG = new Float32Array(N), colB = new Float32Array(N);
-    const egT = new Float32Array(N);
+    const egT = new Float32Array(N), zT = new Float32Array(N);
     const bucket = new Int32Array(N);
 
     const scale = PBOX.w / sw, o = [0, 0, 0, 0];
@@ -562,6 +572,8 @@
       vx[got] = 0; vy[got] = 0;
       colR[got] = cr; colG[got] = cg; colB[got] = cb;
       egT[got] = edge[i];                     // does this point sit on a contour?
+      // a crude depth: lit, detailed places read as nearer than shadowed flat ones
+      zT[got] = (L[i] * 0.65 + detail[i] * 0.35) - 0.45;
       bucket[got] = ((Math.min(5, (cr / 43) | 0)) * 36 + (Math.min(5, (cg / 43) | 0)) * 6 + Math.min(5, (cb / 43) | 0));
       got++;
     }
@@ -580,14 +592,14 @@
     for (let k = 0; k < NB; k++) { const b = used[k]; slot[b] = acc; bStart[k] = acc; bCount[k] = cnt[b]; acc += cnt[b]; }
 
     const ox = new Float32Array(N), oy = new Float32Array(N), oh = new Float32Array(N), ov = new Float32Array(N);
-    edgeOf = new Float32Array(N);
+    edgeOf = new Float32Array(N); zOf = new Float32Array(N);
     const sumR = new Float64Array(NB), sumG = new Float64Array(NB), sumB = new Float64Array(NB);
     const kOf = new Int32Array(NBUCK);
     for (let k = 0; k < NB; k++) kOf[used[k]] = k;
     for (let i = 0; i < N; i++) {
       const k = kOf[bucket[i]], j = slot[bucket[i]]++;
       ox[j] = px[i]; oy[j] = py[i]; oh[j] = hx[i]; ov[j] = hy[i];
-      edgeOf[j] = egT[i];
+      edgeOf[j] = egT[i]; zOf[j] = zT[i];
       sumR[k] += colR[i]; sumG[k] += colG[i]; sumB[k] += colB[i];
     }
     px.set(ox); py.set(oy); hx.set(oh); hy.set(ov);
@@ -716,6 +728,22 @@
       g2.addColorStop(1, "rgba(" + q.c[0] + "," + q.c[1] + "," + q.c[2] + ",0)");
       ctx.save(); ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = g2; ctx.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
+      ctx.restore();
+    }
+
+    // the overture: one star, swelling, before everything
+    if (S.ovPhase === 1) {
+      const u = Math.min(1, S.ovT / 140);
+      const ease = u * u;
+      const cx0 = PBOX.x + PBOX.w * 0.5, cy0 = PBOX.y + PBOX.h * 0.42;
+      const sz = 14 + ease * 230 + (u > 0.82 ? (u - 0.82) * 1400 : 0);
+      const fl = u > 0.7 ? (0.82 + 0.18 * fsin(S.t * 0.9)) : 1;   // it starts to shudder
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.min(1, 0.25 + ease * 0.9) * fl;
+      ctx.drawImage(starSpr[0], cx0 - sz / 2, cy0 - sz / 2, sz, sz);
+      ctx.globalAlpha = Math.min(1, ease * 1.2) * fl;
+      ctx.drawImage(starSpr[1], cx0 - sz * 0.3, cy0 - sz * 0.3, sz * 0.6, sz * 0.6);
       ctx.restore();
     }
 
@@ -1123,6 +1151,9 @@
     t: 0, fps: 60, quality: 1,
     mx: -9999, my: -9999, lmx: -9999, lmy: -9999, lens: 0,
     live: false, settle: AUTO ? 1 : 0,
+    tiltX: 0, tiltY: 0,     // phone orientation, if we are on one
+    ovPhase: 0, ovT: 0,     // the opening: a star, a detonation, then her
+    settleHold: false,
     pre: null,              // the in-breath before a detonation
     swapNext: false,        // swap photographs once the blast has cleared
     shock: null,            // the expanding front of a supernova
@@ -1135,6 +1166,7 @@
   // blue-white at the front, gold behind it, dull orange at the tail
   let hotA = null, hotB = null, hotC = null, nA = 0, nB = 0, nC = 0;
   let edgeOf = null, edgeIdx = null;   // how contour-ish each point is, strongest first
+  let zOf = null;                      // and how near the front it sits
   const twinkles = [];               // little stars that flare on her and fade
 
   /* ---- the message she assembles into ---- */
@@ -1318,6 +1350,8 @@
         ay += ( gdx / gd) * spin * falloff * 2.6 + (gdy / gd) * spin * falloff * 0.30;
       }
 
+      if (S.tiltX || S.tiltY) { ax += S.tiltX * 0.45 * f; ay += S.tiltY * 0.38 * f; }
+
       // a slow curl in the air so she is never perfectly still
       ax += fsin(y * 0.011 + tt) * fcos(x * 0.008 - tt * 0.7) * drift * f;
       ay += fcos(x * 0.012 - tt * 1.1) * fsin(y * 0.009 + tt * 0.6) * drift * f;
@@ -1365,12 +1399,21 @@
     pctx.globalCompositeOperation = "lighter";
 
     const step = S.quality;        // never thin her; the web goes ON TOP of her
+    // parallax: near points shift further than far ones, so she has volume
+    const pvx = (S.mx > -9000 ? (S.mx - W * 0.5) : 0) * 0.030 + S.tiltX * 26;
+    const pvy = (S.my > -9000 ? (S.my - H * 0.5) : 0) * 0.022 + S.tiltY * 20;
+    const hasPar = Math.abs(pvx) > 0.4 || Math.abs(pvy) > 0.4;
     for (let k = 0; k < NB; k++) {
       pctx.fillStyle = bCol[k];
       const s = bSize[k], h = s * 0.5;
       const end = bStart[k] + bCount[k];
-      for (let i = bStart[k]; i < end; i += step) {
-        pctx.fillRect(px[i] - h, py[i] - h, s, s);
+      if (hasPar && zOf) {
+        for (let i = bStart[k]; i < end; i += step) {
+          const z = zOf[i];
+          pctx.fillRect(px[i] + pvx * z - h, py[i] + pvy * z - h, s, s);
+        }
+      } else {
+        for (let i = bStart[k]; i < end; i += step) pctx.fillRect(px[i] - h, py[i] - h, s, s);
       }
     }
     // anything moving fast is incandescent: blue-white at the front of a blast,
@@ -1687,6 +1730,7 @@
   let last = performance.now(), fpsAcc = 0, fpsN = 0;
   function frame(now) {
     const dt = Math.min(50, now - last); last = now; S.t++;
+    if (S.ovPhase === 1) S.ovT++;
     fpsAcc += 1000 / dt; fpsN++;
     if (fpsN >= 30) {
       document.getElementById("fps").textContent = "render · " + ((fpsAcc / fpsN) | 0) + " fps";
@@ -1697,7 +1741,7 @@
       if (S.fps < 44 && S.quality < 3) S.quality++;
       else if (S.fps > 57 && S.quality > 1) S.quality--;
     }
-    if (S.live && S.settle < 1) S.settle = Math.min(1, S.settle + 0.009);
+    if (S.live && !S.settleHold && S.settle < 1) S.settle = Math.min(1, S.settle + 0.009);
     S.focus += ((S.photoWant > 0.5 ? 1 : 0) - S.focus) * 0.05;
     S.cw += ((S.cwWant) - S.cw) * 0.035;
     if (S.flash > 0.001) S.flash *= Math.pow(0.875, Math.min(2, dt / 16.7)); else S.flash = 0;
@@ -1725,7 +1769,12 @@
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 1 - albumFade * 0.55;          // she steps back for the album
-    ctx.drawImage(pLay, 0, 0, W, H);
+    // a slow breath in and out, and a drift — enough to read as a camera
+    const camS = 1 + 0.016 * fsin(S.t * 0.0017);
+    const camX = fsin(S.t * 0.0013) * W * 0.007, camY = fcos(S.t * 0.0011) * H * 0.007;
+    ctx.translate(W * 0.5 + camX, H * 0.5 + camY);
+    ctx.scale(camS, camS);
+    ctx.drawImage(pLay, -W * 0.5, -H * 0.5, W, H);
     ctx.restore();
 
     // her real colours don't switch on — they wash outward from her face,
@@ -1855,7 +1904,25 @@
     S.lmx = nx; S.lmy = ny; S.mx = nx; S.my = ny;
   }
   addEventListener("mousemove", setPointer, { passive: true });
-  addEventListener("touchmove", setPointer, { passive: true });
+
+  // On a phone there is no hover, so a tap must set the position before it is
+  // read, and several fingers should each stir the air.
+  addEventListener("touchstart", (e) => {
+    if (e.target.closest(".panel")) return;
+    const t = e.touches[0]; if (!t) return;
+    S.mx = t.clientX * DPR; S.my = t.clientY * DPR;
+    S.lmx = S.mx; S.lmy = S.my;
+  }, { passive: true });
+
+  addEventListener("touchmove", (e) => {
+    if (e.target.closest(".panel")) return;
+    setPointer(e);
+    for (let i = 1; i < e.touches.length && i < 5; i++) {      // the other fingers
+      const t = e.touches[i];
+      stirFluid(t.clientX * DPR, t.clientY * DPR, 0, 0, 2.4);
+    }
+  }, { passive: true });
+  addEventListener("touchend", () => { S.lmx = -9999; }, { passive: true });
   addEventListener("mouseleave", () => { S.mx = S.my = -9999; S.lmx = -9999; });
   setInterval(() => { coordEl.textContent = whispers[(Math.random() * whispers.length) | 0]; }, 5200);
 
@@ -1901,6 +1968,11 @@
   addEventListener("pointerdown", (e) => {
     if (!S.live) return;
     if (S.mode === "album") {
+      const tx = e.clientX * DPR, ty = e.clientY * DPR;
+      for (let i = 0; i < plates.length; i++) {         // hit-test the tap itself
+        const pl = plates[i];
+        if (Math.abs(tx - pl.x) < pl.w * 0.55 && Math.abs(ty - pl.y) < pl.h * 0.55) hoverPlate = i;
+      }
       if (hoverPlate >= 0 && plates[hoverPlate]) {
         S.swapNext = false;                 // cancel any blast still queued
         usePortrait(plates[hoverPlate].idx);
@@ -1948,6 +2020,33 @@
     else if (k === " ") { e.preventDefault(); scatter(); }
   });
 
+  /* ---- the phone itself as a control ---- */
+  let lastShake = 0;
+  function onTilt(e) {
+    if (e.gamma == null || e.beta == null) return;
+    const gx = Math.max(-1, Math.min(1, e.gamma / 32));
+    const gy = Math.max(-1, Math.min(1, (e.beta - 42) / 32));
+    S.tiltX += (gx - S.tiltX) * 0.10;
+    S.tiltY += (gy - S.tiltY) * 0.10;
+  }
+  function onShake(e) {
+    const a = e.accelerationIncludingGravity; if (!a) return;
+    const m = Math.sqrt((a.x || 0) * (a.x || 0) + (a.y || 0) * (a.y || 0) + (a.z || 0) * (a.z || 0));
+    const now2 = performance.now();
+    if (m > 29 && now2 - lastShake > 1600 && S.live) { lastShake = now2; scatter(); }
+  }
+  function askMotion() {
+    const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent;
+    const add = () => {
+      addEventListener("deviceorientation", onTilt, { passive: true });
+      addEventListener("devicemotion", onShake, { passive: true });
+    };
+    if (D && typeof D.requestPermission === "function") {      // iOS asks first
+      D.requestPermission().then(r => { if (r === "granted") add(); }).catch(() => {});
+      if (M && typeof M.requestPermission === "function") M.requestPermission().catch(() => {});
+    } else add();
+  }
+
   /* ================= titles ================= */
   const tagEl = document.getElementById("tag");
   const tags = [
@@ -1983,8 +2082,31 @@
   })();
 
   /* ================= go ================= */
+  // Black, then a single star. It swells, goes critical, and she assembles out
+  // of what it throws off. Nothing new here — only the existing pieces, in order.
+  function overture() {
+    if (!N) return false;
+    const cx0 = PBOX.x + PBOX.w * 0.5, cy0 = PBOX.y + PBOX.h * 0.42;
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * 6.2832, r = Math.random() * 26;
+      px[i] = cx0 + Math.cos(a) * r; py[i] = cy0 + Math.sin(a) * r;
+      vx[i] = 0; vy[i] = 0;
+    }
+    S.settle = 0; S.settleHold = true;
+    S.ovPhase = 1; S.ovT = 0;
+    setTimeout(() => {                       // critical
+      S.ovPhase = 2;
+      S.swapNext = false;                    // she comes back as herself, not the next one
+      scatter(cx0, cy0);
+    }, 2350);
+    setTimeout(() => { S.settleHold = false; }, 3100);
+    setTimeout(() => document.body.classList.add("named"), 4300);
+    return true;
+  }
+
   function enter() {
     initAudio();
+    askMotion();
     loadAlbum();                                   // so the rotation has photos
     setInterval(() => {                            // she changes every ten seconds
       if (!S.live || S.mode === "album") return;
@@ -1995,6 +2117,7 @@
     document.getElementById("boot").classList.add("gone");
     document.body.classList.add("live");
     S.live = true;
+    if (!overture()) document.body.classList.add("named");
   }
   enterBtn.onclick = enter;
   addEventListener("keydown", (e) => { if (!S.live && e.key === "Enter") enter(); });
@@ -2006,6 +2129,7 @@
     st.textContent = ".hud,.plate,.panel,.hint{transition:none!important}";
     document.head.appendChild(st);
     enter();
+    document.body.classList.add("named");
     document.getElementById("boot").remove();
   }
 })();
