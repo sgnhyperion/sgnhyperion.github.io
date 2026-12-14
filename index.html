@@ -153,14 +153,12 @@
   <button class="mode" data-mode="bloom">bloom</button>
   <button class="mode" data-mode="album">album</button>
   <span class="sep"></span>
-  <button id="bBurst">supernova</button>
-  <button id="bTurn">her other self</button>
   <button id="bSay">say something</button>
   <button id="bSave">keep this</button>
   <button id="bMute" title="sound">sound on</button>
 </div>
 
-<div class="hint">click anywhere to detonate &nbsp;·&nbsp; she'll forgive you &nbsp;·&nbsp; eventually</div>
+<div class="hint">click anywhere for a supernova &nbsp;·&nbsp; t — her other self &nbsp;·&nbsp; 1-5 — worlds</div>
 
 <div id="boot">
   <p id="b1"></p>
@@ -638,10 +636,10 @@
   /* ================= sky ================= */
   function buildSky() {
     skyGrad = ctx.createRadialGradient(W * 0.5, H * 0.40, 0, W * 0.5, H * 0.44, Math.max(W, H) * 0.8);
-    skyGrad.addColorStop(0,    "#1a0f3a");
-    skyGrad.addColorStop(0.40, "#0d0724");
-    skyGrad.addColorStop(0.74, "#06030f");
-    skyGrad.addColorStop(1,    "#030108");
+    skyGrad.addColorStop(0,    "#0a0617");
+    skyGrad.addColorStop(0.40, "#060310");
+    skyGrad.addColorStop(0.74, "#030209");
+    skyGrad.addColorStop(1,    "#010104");
 
     const n = Math.min(380, Math.round(W * H / 3600));
     const tint = [[255,255,255],[205,218,255],[255,228,205],[198,255,248],[238,205,255]];
@@ -674,7 +672,7 @@
       x: Math.random(), y: Math.random(),
       r: 0.28 + Math.random() * 0.45,
       c: pal[(Math.random() * pal.length) | 0],
-      a: 0.055 + Math.random() * 0.06,
+      a: 0.016 + Math.random() * 0.024,
       sp: 0.00006 + Math.random() * 0.00013, ph: Math.random() * 6.283
     };
   }
@@ -685,10 +683,10 @@
     ctx.globalCompositeOperation = "lighter";
     // two nebula sheets, drifting against each other
     const s1 = Math.max(W, H) * 1.55, d1 = (S.t * 0.05) % s1;
-    ctx.globalAlpha = 0.44;
+    ctx.globalAlpha = 0.15;
     ctx.drawImage(neb, -d1 * 0.22, H * 0.5 - s1 * 0.5 + fsin(S.t * 0.0012) * H * 0.05, s1, s1);
     const s2 = Math.max(W, H) * 2.2;
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = 0.09;
     ctx.drawImage(neb, W - s2 + d1 * 0.15, H * 0.45 - s2 * 0.45, s2, s2);
     ctx.globalAlpha = 1;
     for (let i = 0; i < fog.length; i++) {
@@ -1151,7 +1149,6 @@
     t: 0, fps: 60, quality: 1,
     mx: -9999, my: -9999, lmx: -9999, lmy: -9999, lens: 0,
     live: false, settle: AUTO ? 1 : 0,
-    tiltX: 0, tiltY: 0,     // phone orientation, if we are on one
     ovPhase: 0, ovT: 0,     // the opening: a star, a detonation, then her
     settleHold: false,
     pre: null,              // the in-breath before a detonation
@@ -1350,8 +1347,6 @@
         ay += ( gdx / gd) * spin * falloff * 2.6 + (gdy / gd) * spin * falloff * 0.30;
       }
 
-      if (S.tiltX || S.tiltY) { ax += S.tiltX * 0.45 * f; ay += S.tiltY * 0.38 * f; }
-
       // a slow curl in the air so she is never perfectly still
       ax += fsin(y * 0.011 + tt) * fcos(x * 0.008 - tt * 0.7) * drift * f;
       ay += fcos(x * 0.012 - tt * 1.1) * fsin(y * 0.009 + tt * 0.6) * drift * f;
@@ -1400,8 +1395,8 @@
 
     const step = S.quality;        // never thin her; the web goes ON TOP of her
     // parallax: near points shift further than far ones, so she has volume
-    const pvx = (S.mx > -9000 ? (S.mx - W * 0.5) : 0) * 0.030 + S.tiltX * 26;
-    const pvy = (S.my > -9000 ? (S.my - H * 0.5) : 0) * 0.022 + S.tiltY * 20;
+    const pvx = (S.mx > -9000 ? (S.mx - W * 0.5) : 0) * 0.034;
+    const pvy = (S.my > -9000 ? (S.my - H * 0.5) : 0) * 0.026;
     const hasPar = Math.abs(pvx) > 0.4 || Math.abs(pvy) > 0.4;
     for (let k = 0; k < NB; k++) {
       pctx.fillStyle = bCol[k];
@@ -1587,7 +1582,7 @@
   }
 
   function drawConstellation() {
-    const R = Math.min(W, H) * 0.068, R2 = R * R;
+    const R = Math.min(W, H) * 0.098, R2 = R * R;   // longer reach = denser web
     const cs = R, gwc = Math.ceil(W / cs) + 2, ghc = Math.ceil(H / cs) + 2;
     const cells = new Map();
     const pick = [];
@@ -1611,13 +1606,13 @@
     let segs = 0;
     cells.forEach((list, key) => {
       const cxk = key % gwc, cyk = (key / gwc) | 0;
-      for (let n = 0; n < NBRS.length && segs < 5200; n++) {
+      for (let n = 0; n < NBRS.length && segs < 11000; n++) {
         const o = cells.get((cyk + NBRS[n][1]) * gwc + (cxk + NBRS[n][0]));
         if (!o) continue;
         const same = NBRS[n][0] === 0 && NBRS[n][1] === 0;
-        for (let ai = 0; ai < list.length && segs < 5200; ai++) {
+        for (let ai = 0; ai < list.length && segs < 11000; ai++) {
           const a = list[ai], ax = pick[a], ay = pick[a + 1];
-          for (let bi = same ? ai + 1 : 0; bi < o.length && segs < 5200; bi++) {
+          for (let bi = same ? ai + 1 : 0; bi < o.length && segs < 11000; bi++) {
             const b = o[bi], dx = pick[b] - ax, dy = pick[b + 1] - ay;
             const d2 = dx * dx + dy * dy;
             if (d2 > R2) continue;
@@ -1917,10 +1912,6 @@
   addEventListener("touchmove", (e) => {
     if (e.target.closest(".panel")) return;
     setPointer(e);
-    for (let i = 1; i < e.touches.length && i < 5; i++) {      // the other fingers
-      const t = e.touches[i];
-      stirFluid(t.clientX * DPR, t.clientY * DPR, 0, 0, 2.4);
-    }
   }, { passive: true });
   addEventListener("touchend", () => { S.lmx = -9999; }, { passive: true });
   addEventListener("mouseleave", () => { S.mx = S.my = -9999; S.lmx = -9999; });
@@ -1967,6 +1958,8 @@
   }
   addEventListener("pointerdown", (e) => {
     if (!S.live) return;
+    // a click on the controls is a click on the controls — not a detonation
+    if (e.target && e.target.closest && e.target.closest(".panel, button, a")) return;
     if (S.mode === "album") {
       const tx = e.clientX * DPR, ty = e.clientY * DPR;
       for (let i = 0; i < plates.length; i++) {         // hit-test the tap itself
@@ -1983,7 +1976,7 @@
     scatter(e.clientX, e.clientY);
   });
 
-  const bBurst = document.getElementById("bBurst"), bSave = document.getElementById("bSave");
+  const bSave = document.getElementById("bSave");
   const modeBtns = Array.from(document.querySelectorAll(".panel .mode"));
   const MODES = ["nebula", "aurora", "constellation", "bloom", "album"];
   function setMode(m) {                                  // one world at a time
@@ -1996,9 +1989,7 @@
   modeBtns.forEach(b => {
     b.onclick = () => setMode(b.dataset.mode === S.mode ? "nebula" : b.dataset.mode);
   });
-  bBurst.onclick = () => scatter();
   document.getElementById("bSay").onclick = () => saySomething();
-  document.getElementById("bTurn").onclick = () => usePortrait(nextPortrait());
   const bMute = document.getElementById("bMute");
   bMute.onclick = () => {
     soundOn = !soundOn;
@@ -2019,33 +2010,6 @@
     else if (k >= "1" && k <= "5") setMode(MODES[+k - 1]);
     else if (k === " ") { e.preventDefault(); scatter(); }
   });
-
-  /* ---- the phone itself as a control ---- */
-  let lastShake = 0;
-  function onTilt(e) {
-    if (e.gamma == null || e.beta == null) return;
-    const gx = Math.max(-1, Math.min(1, e.gamma / 32));
-    const gy = Math.max(-1, Math.min(1, (e.beta - 42) / 32));
-    S.tiltX += (gx - S.tiltX) * 0.10;
-    S.tiltY += (gy - S.tiltY) * 0.10;
-  }
-  function onShake(e) {
-    const a = e.accelerationIncludingGravity; if (!a) return;
-    const m = Math.sqrt((a.x || 0) * (a.x || 0) + (a.y || 0) * (a.y || 0) + (a.z || 0) * (a.z || 0));
-    const now2 = performance.now();
-    if (m > 29 && now2 - lastShake > 1600 && S.live) { lastShake = now2; scatter(); }
-  }
-  function askMotion() {
-    const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent;
-    const add = () => {
-      addEventListener("deviceorientation", onTilt, { passive: true });
-      addEventListener("devicemotion", onShake, { passive: true });
-    };
-    if (D && typeof D.requestPermission === "function") {      // iOS asks first
-      D.requestPermission().then(r => { if (r === "granted") add(); }).catch(() => {});
-      if (M && typeof M.requestPermission === "function") M.requestPermission().catch(() => {});
-    } else add();
-  }
 
   /* ================= titles ================= */
   const tagEl = document.getElementById("tag");
@@ -2106,7 +2070,6 @@
 
   function enter() {
     initAudio();
-    askMotion();
     loadAlbum();                                   // so the rotation has photos
     setInterval(() => {                            // she changes every ten seconds
       if (!S.live || S.mode === "album") return;
